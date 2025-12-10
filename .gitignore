@@ -1,4 +1,17 @@
-# Python virtual environment
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.sqlite3
+.env
+.env.*
+.cache/
+.mypy_cache/
+.vscode/
+.idea/
+dist/
+build/
+htmlcov/
+.project_hive_logs/
+
 .venv/
-venv/
-.env.
