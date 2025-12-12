@@ -1,21 +1,31 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
-from typing import Optional
+import os
+from pydantic_settings import BaseSettings
+
 
 class Settings(BaseSettings):
+    # App Config
     APP_NAME: str = "PROJECT_HIVE"
     ENV: str = "development"
-    DEBUG: bool = True
-    LOG_LEVEL: str = "INFO"
-    OPENAI_API_KEY: Optional[str] = None
-    OLLAMA_BASE_URL: str = "http://localhost:11434/v1"
-    DEFAULT_CLOUD_MODEL: str = "gpt-4o"
-    DEFAULT_LOCAL_MODEL: str = "llama3"
-    MAX_TOKENS: int = 4000
-    MAX_RETRIES: int = 3
-    TIMEOUT: int = 60
-    MAX_SWARM_ROUNDS: int = 5
-    CONSENSUS_THRESHOLD: float = 0.8
+    LOG_LEVEL: str = "INFO"  # <-- Eksik olan buydu, eklendi.
+
+    # API Keys
+    OPENAI_API_KEY: str | None = None
+    GEMINI_API_KEY: str | None = None
+
+    # URLs
+    OLLAMA_BASE_URL: str = "http://localhost:11434/api"
+
+    # Models
+    DEFAULT_CLOUD_MODEL: str = "gemini-1.5-pro"
+    DEFAULT_LOCAL_MODEL: str = "qwen2.5-coder:7b"
+
+    # System Settings (Env dosyasındakilerle eşleşmeli)
+    MAX_SWARM_ROUNDS: int = 3
     ENABLE_SELF_HEALING: bool = True
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    class Config:
+        env_file = ".env"
+        extra = "ignore"
+
 
 settings = Settings()

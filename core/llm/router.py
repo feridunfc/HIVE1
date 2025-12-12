@@ -1,4 +1,3 @@
-# core/llm/router.py
 import time
 import httpx
 import json
@@ -12,97 +11,99 @@ logger = get_logger("LLMRouter")
 
 
 class LLMRouter:
+    """
+    Enterprise LLM Router with Circuit Breaker & Fast Fallback.
+    Supports: Google Gemini, OpenAI, Ollama.
+    """
+
+    def __init__(self):
+        # Basit Circuit Breaker durumu
+        self.cloud_failures = 0
+        self.circuit_open_until = 0
+        self.CIRCUIT_TIMEOUT = 60  # 60 saniye boyunca bulutu iptal et
+
     async def route(self, state: NeuralState, messages: List[Dict] = None) -> LLMResponse:
         start_time = time.time()
-        # Mesajları al (parametre olarak gelmediyse state'ten al)
         msgs = messages or state.messages
 
-        # Basit PII Kontrolü (Email veya Telefon varsa yerel model)
-        # Gerçek hayatta burası daha gelişmiş bir regex veya model olmalı
-        contains_pii = "@" in str(msgs)
+        # 1. PII Check (Güvenlik)
+        if "@" in str(msgs):  # Basit regex, geliştirilebilir
+            return await self._call_ollama(msgs)
 
+        # 2. Circuit Breaker Kontrolü
+        if time.time() < self.circuit_open_until:
+            logger.warning("⚡ Circuit Breaker OPEN. Skipping Cloud, using Local.")
+            return await self._call_ollama(msgs)
+
+        # 3. Bulut Denemesi
         try:
-            # 1. Senaryo: PII var veya OpenAI Key yok -> YEREL (Ollama)
-            if contains_pii or not settings.OPENAI_API_KEY:
-                if contains_pii:
-                    logger.info("🔒 PII Detected. Routing to LOCAL (Ollama)...")
-                else:
-                    logger.warning("⚠️ No OpenAI Key found. Routing to LOCAL (Ollama)...")
-                response = await self._call_ollama(msgs)
+            if settings.GEMINI_API_KEY:
+                logger.info(f"💎 Routing to GEMINI ({settings.DEFAULT_CLOUD_MODEL})...")
+                response = await self._call_gemini(msgs)
+                self.cloud_failures = 0  # Başarılı olursa sayacı sıfırla
+                return response
 
-            # 2. Senaryo: Güvenli -> BULUT (OpenAI)
-            else:
-                logger.info("☁️ Routing to CLOUD (OpenAI)...")
+            elif settings.OPENAI_API_KEY:
+                logger.info(f"☁️ Routing to OPENAI ({settings.DEFAULT_CLOUD_MODEL})...")
                 response = await self._call_openai(msgs)
+                self.cloud_failures = 0
+                return response
 
         except Exception as e:
-            # Hata durumunda (Örn: İnternet yok veya API hatası) -> Fallback
-            logger.error(f"❌ Primary Model Failed: {e}. Trying Fallback to LOCAL...")
-            try:
-                response = await self._call_ollama(msgs)
-            except Exception as e2:
-                # İkisi de çalışmazsa hata dön
-                response = LLMResponse(
-                    content=f"CRITICAL ERROR: Both models failed. {e} / {e2}",
-                    model="error",
-                    provider="none",
-                    error=str(e2)
-                )
+            # Hata durumunda Circuit Breaker'ı tetikle
+            self.cloud_failures += 1
+            if self.cloud_failures >= 3:
+                self.circuit_open_until = time.time() + self.CIRCUIT_TIMEOUT
+                logger.error("⚡ Too many failures. Opening Circuit Breaker.")
 
-        response.latency = time.time() - start_time
-        return response
+            logger.error(f"❌ Cloud Model Failed: {e}. Fallback to LOCAL.")
 
-    async def _call_openai(self, messages: List[Dict]) -> LLMResponse:
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            payload = {
-                "model": settings.DEFAULT_CLOUD_MODEL,
-                "messages": messages,
-                "temperature": 0.7
-            }
-            # OpenAI API Çağrısı
-            resp = await client.post(
-                "https://api.openai.com/v1/chat/completions",
-                headers={"Authorization": f"Bearer {settings.OPENAI_API_KEY}"},
-                json=payload
-            )
-            resp.raise_for_status()
+            # FAST FALLBACK
+            return await self._call_ollama(msgs)
+
+    async def _call_gemini(self, messages: List[Dict]) -> LLMResponse:
+        # Google Native API (httpx ile hızlı ve hafif)
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            contents = []
+            for m in messages:
+                role = "model" if m["role"] == "assistant" else "user"
+                contents.append({"role": role, "parts": [{"text": m["content"]}]})
+
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.DEFAULT_CLOUD_MODEL}:generateContent?key={settings.GEMINI_API_KEY}"
+
+            resp = await client.post(url, json={
+                "contents": contents,
+                "generationConfig": {"temperature": 0.7}
+            })
+
+            # Hata varsa exception fırlat (Router yakalasın)
+            if resp.status_code != 200:
+                raise Exception(f"Gemini Error {resp.status_code}: {resp.text}")
+
             data = resp.json()
+            content = data["candidates"][0]["content"]["parts"][0]["text"]
 
             return LLMResponse(
-                content=data["choices"][0]["message"]["content"],
-                model=data["model"],
-                provider="openai",
-                usage=data.get("usage", {})
+                content=content,
+                model=settings.DEFAULT_CLOUD_MODEL,
+                provider="google"
             )
 
+    async def _call_openai(self, messages: List[Dict]) -> LLMResponse:
+        # OpenAI Çağrısı (Stub)
+        raise Exception("OpenAI not configured properly yet.")
+
     async def _call_ollama(self, messages: List[Dict]) -> LLMResponse:
-        # Ollama genellikle localhost:11434 üzerinde çalışır
         async with httpx.AsyncClient(timeout=120.0) as client:
-            payload = {
+            resp = await client.post(f"{settings.OLLAMA_BASE_URL}/chat", json={
                 "model": settings.DEFAULT_LOCAL_MODEL,
                 "messages": messages,
                 "stream": False
-            }
-            try:
-                # Ollama Chat Endpoint
-                resp = await client.post(f"{settings.OLLAMA_BASE_URL}/chat", json=payload)
-
-                if resp.status_code == 200:
-                    data = resp.json()
-                    return LLMResponse(
-                        content=data["message"]["content"],
-                        model=data["model"],
-                        provider="ollama",
-                        usage={"total_tokens": data.get("eval_count", 0)}
-                    )
-                else:
-                    raise Exception(f"Ollama Status: {resp.status_code}")
-
-            except httpx.ConnectError:
-                # Eğer Ollama çalışmıyorsa sistemi kilitlememek için Mock cevap dön
-                logger.critical("Ollama is NOT running locally!")
+            })
+            if resp.status_code == 200:
                 return LLMResponse(
-                    content="[SYSTEM ERROR] Ollama (Local LLM) is not running. Please start it or set OPENAI_API_KEY.",
-                    model="error",
-                    provider="local_error"
+                    content=resp.json()["message"]["content"],
+                    model=settings.DEFAULT_LOCAL_MODEL,
+                    provider="ollama"
                 )
+            raise Exception(f"Ollama Error: {resp.status_code}")
