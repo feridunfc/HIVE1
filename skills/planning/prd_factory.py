@@ -1,64 +1,34 @@
-from typing import Dict, List, Any
-from datetime import datetime
+from core.llm.router import LLMRouter
 from core.utils.logger import get_logger
+import uuid
 
 logger = get_logger("Skill.PRDFactory")
 
 
-class PRDFactorySkill:
-    """
-    Generates structured Product Requirement Documents (PRD).
-    Transforms vague user requests into actionable technical specifications.
-    """
-
+class PRDFactory:
     def __init__(self):
-        self.template = """
-# Product Requirements Document (PRD)
-**Project Name:** {project_name}
-**Date:** {date}
-**Version:** 1.0
+        self.router = LLMRouter()
 
-## 1. Executive Summary
-{summary}
+    async def generate_prd(self, goal: str) -> str:
+        project_id = str(uuid.uuid4())[:8]
+        logger.info(f"Generating PRD for: Project_{project_id}")
 
-## 2. User Stories
-{user_stories}
+        # Basit bir Mock PRD veya LLM çağrısı
+        # (Şimdilik LLM Router kullanmadan hızlıca string dönüyoruz ki import karmaşası olmasın)
+        return f"""
+        # Product Requirement Document (PRD)
+        ## Project: {goal}
+        ## ID: {project_id}
 
-## 3. Functional Requirements
-{functional_requirements}
+        ### 1. Overview
+        The system needs to execute the user goal: {goal}.
 
-## 4. Technical Stack
-{tech_stack}
+        ### 2. Requirements
+        - Must be written in Python.
+        - Must follow security guidelines.
+        - Must execute successfully.
 
-## 5. API Endpoints (Draft)
-{api_endpoints}
-
-## 6. Database Schema (Draft)
-{database_schema}
-"""
-
-    def generate_prd_structure(self, project_name: str, context: Dict[str, Any]) -> str:
+        ### 3. Tech Stack
+        - Python 3.9+
+        - Standard Libraries
         """
-        Fills the PRD template with structured data.
-        """
-        logger.info(f"Generating PRD for: {project_name}")
-
-        # Format User Stories
-        stories = "\n".join([
-                                f"- As a **{s.get('role', 'user')}**, I want to **{s.get('action', '')}** so that **{s.get('benefit', '')}**."
-                                for s in context.get("user_stories", [])])
-
-        # Format Requirements
-        reqs = "\n".join([f"- [ ] {r}" for r in context.get("requirements", [])])
-
-        return self.template.format(
-            project_name=project_name,
-            date=datetime.now().strftime("%Y-%m-%d"),
-            summary=context.get("summary", "No summary provided."),
-            user_stories=stories or "No user stories defined.",
-            functional_requirements=reqs or "No requirements defined.",
-            tech_stack=context.get("tech_stack", "TBD"),
-            api_endpoints=context.get("api_endpoints", "TBD"),
-            database_schema=context.get("database_schema", "TBD")
-        )
-# PRDFactorySkill placeholder

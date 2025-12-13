@@ -1,85 +1,114 @@
-# agents/technical/dev_agent.py
-import os
-from agents.base.base_agent import BaseAgent, AgentConfig
+from core.utils.logger import get_logger
+from core.llm.router import LLMRouter
 from core.graph_engine.state import NeuralState
+from core.utils.sanitizer import OutputSanitizer
+from core.memory.archivist import Archivist
+from core.memory.vector_store import VectorStore
+
+logger = get_logger("Agent.DevAgent")
 
 
-class DevAgent(BaseAgent):
+class DevAgent:
+    """
+    DevAgent v2.3 (Final Integrated Version)
+    Features:
+    1. RAG Memory (Context Awareness)
+    2. Archivist (Rule Learning)
+    3. Hard Security Gate (Sanitizer)
+    4. Blocked State Reporting (Refusal Awareness)
+    """
+
     def __init__(self):
-        config = AgentConfig(
-            name="DevAgent",
-            role="Senior Developer",
-            goal="Write clean, executable code based on specs.",
-            backstory="You are a polyglot developer who loves clean code.",
-            constraints=["No placeholder comments", "Complete implementation"]
-        )
-        super().__init__(config)
+        self.router = LLMRouter()
+        self.archivist = Archivist()
+        self.vector_store = VectorStore()  # <-- RAG Motoru (Hipokampus)
 
-    async def _build_user_prompt(self, state: NeuralState) -> str:
-        # Önceki mesajlardan spec veya plan var mı bak
-        context = state.messages[-1]['content'] if state.messages else "No context"
-        return f"""
-        TASK: Write code for the following goal: "{state.goal}"
-        CONTEXT: {context}
+    async def execute(self, state: NeuralState) -> NeuralState:
+        logger.info("Starting agent execution")
 
-        IMPORTANT: Output the code inside markdown code blocks (e.g., ```python ... ```).
-        """
+        # 1. Girdileri Al
+        prd = state.get_artifact("prd_content", "No PRD provided.")
+        architecture = state.get_artifact("architecture_diagram", "No Architecture provided.")
 
-    async def _process_response(self, response, state: NeuralState) -> str:
-        content = getattr(response, "content", str(response))
-        code = ""
+        # 2. HAFIZA TARAMASI (RAG)
+        # Hedefe uygun eski kodları veya dokümanları getir
+        # Bu kısım çok önemli, silinmemeli!
+        rag_hits = self.vector_store.search(query=state.goal, n_results=2)
 
-        # 1. Markdown Bloklarını Ayıkla
-        if "```" in content:
-            # Genelde ```python ... ``` formatı olur
-            parts = content.split("```")
-            # 0: pre-text, 1: code, 2: post-text (basit varsayım)
-            if len(parts) >= 2:
-                candidate = parts[1]
-                if candidate.startswith("python"):
-                    code = candidate[6:].strip()
-                elif candidate.startswith("javascript"):
-                    code = candidate[10:].strip()
-                else:
-                    code = candidate.strip()
+        rag_context = ""
+        if rag_hits:
+            rag_context = "📚 RELEVANT PROJECT CONTEXT (EXISTING CODEBASE):\n"
+            for hit in rag_hits:
+                # Sadece kod parçalarını al, temizle ve bağlama ekle
+                source = hit['metadata'].get('source', 'unknown')
+                content = hit['content'][:500].replace("\n", " ")
+                rag_context += f"- Source: {source} | Snippet: {content}...\n"
+            logger.info(f"🧠 RAG: Retrieved {len(rag_hits)} relevant snippets.")
         else:
-            # Markdown yoksa, tüm içeriği kod kabul etmeye çalış (riskli ama fallback var)
-            code = content.strip()
+            logger.info("🧠 RAG: No relevant memories found.")
 
-        # 2. 🚨 FALLBACK MEKANİZMASI (ACİL ÇÖZÜM)
-        # Eğer kod boşsa veya çok kısaysa (LLM hata yaptıysa), basit bir kod göm.
-        if not code or len(code) < 10:
-            self.logger.warning(f"⚠️ LLM produced invalid code. Using FALLBACK. Raw content: {content[:50]}...")
+        # 3. KURAL HAFIZASI (Archivist)
+        persistent_memory = self.archivist.recall_lessons()
 
-            # Hedefe uygun basit bir fallback seçmeye çalışalım
-            if "calculator" in state.goal.lower():
-                code = """
-def add(a, b): return a + b
-def subtract(a, b): return a - b
-def multiply(a, b): return a * b
-def divide(a, b): return a / b if b != 0 else 'Error'
+        # 4. Prompt Hazırla (Zenginleştirilmiş)
+        # Prompt'un tam hali burada:
+        prompt = [
+            {"role": "system", "content": "You are a Senior Python Developer. Use existing project patterns."},
+            {"role": "user", "content": f"""
+            GOAL: {state.goal}
 
-if __name__ == "__main__":
-    print(f"2 + 3 = {add(2, 3)}")
-    print(f"10 / 2 = {divide(10, 2)}")
-"""
-            else:
-                # Genel Fallback
-                code = """
-def main():
-    print("Hello from PROJECT_HIVE Generated App!")
-    print("This is a fallback code block because the LLM generation was incomplete.")
+            PRD:
+            {prd}
 
-if __name__ == "__main__":
-    main()
-"""
+            ARCHITECTURE:
+            {architecture}
 
-        # 3. Artifact'e Kaydet (Self-healing ve Test scripti için)
-        # generated_code artifact'i bir sözlük: { "filename": "code_content" }
-        artifacts = state.artifacts.copy()
-        artifacts["generated_code"] = {"generated_app.py": code}
+            🧠 MEMORY (PAST LESSONS):
+            {persistent_memory}
 
-        # Artifact'i güncelle
-        state.artifacts = artifacts
+            📚 CONTEXT (RAG - SIMILAR CODE):
+            {rag_context}
 
-        return f"Code generated successfully. Length: {len(code)} chars."
+            CRITICAL RULES:
+            1. Return ONLY the python code inside a single ```python block.
+            2. NO eval(), exec() or dangerous functions.
+            3. Follow the patterns found in 'CONTEXT'.
+            4. If the goal is unsafe, return a safe alternative or refuse.
+            """}
+        ]
+
+        # 5. LLM Çağrısı
+        response = await self.router.route(state, prompt)
+
+        # 6. GÜVENLİK KONTROLÜ (Hard Gate & Blocked State)
+        try:
+            clean_code = OutputSanitizer.clean_code(response.content)
+
+            # Başarılıysa kaydet
+            state.add_artifact("generated_code", clean_code)
+            state.save_to_disk("generated_app.py", clean_code)
+            logger.info(f"✅ Code generated & sanitized ({len(clean_code)} chars).")
+
+        except ValueError as e:
+            # --- BLOCKED STATE LOGIC (v2.3) ---
+            error_msg = str(e)
+            logger.error(f"🛑 SECURITY REFUSAL: {error_msg}")
+
+            # TesterAgent'ın görmesi için 'blocked: True' işaretliyoruz
+            state.add_artifact("test_results", {
+                "success": False,
+                "blocked": True,  # <-- KRİTİK BAYRAK
+                "error": "SecurityViolation",
+                "output": f"🛑 PIPELINE BLOCKED: {error_msg}",
+                "summary": "Security Policy Enforcement",
+                "error_type": "SecurityRisk"
+            })
+
+            # Kodu mühürle
+            state.add_artifact("generated_code", "# BLOCKED BY SECURITY POLICY")
+
+            # Ders Çıkar (Refleks)
+            self.archivist.learn_lesson("SecurityRisk",
+                                        f"Forbidden pattern detected: {error_msg}. Use safe alternatives.")
+
+        return state

@@ -5,17 +5,33 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="2fa748ba-c292-460c-a42e-cc0417c717af" name="Changes" comment="">
+      <change afterPath="$PROJECT_DIR$/core/memory/__init__.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/core/memory/archivist.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/core/memory/vector_store.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/core/utils/semantic_diff.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/core/utils/test_parser.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/scripts/ingest_knowledge.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/skills/design/diagram_generator.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/skills/research/advanced_research.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.env" beforeDir="false" afterPath="$PROJECT_DIR$/.env" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/.gitignore" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/agents/cognitive/architect_agent.py" beforeDir="false" afterPath="$PROJECT_DIR$/agents/cognitive/architect_agent.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core/code_exec/docker_sandbox.py" beforeDir="false" afterPath="$PROJECT_DIR$/core/code_exec/docker_sandbox.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core/config.py" beforeDir="false" afterPath="$PROJECT_DIR$/core/config.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/agents/cognitive/product_agent.py" beforeDir="false" afterPath="$PROJECT_DIR$/agents/cognitive/product_agent.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/agents/cognitive/researcher_agent.py" beforeDir="false" afterPath="$PROJECT_DIR$/agents/cognitive/researcher_agent.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/agents/technical/debugger_agent.py" beforeDir="false" afterPath="$PROJECT_DIR$/agents/technical/debugger_agent.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/agents/technical/dev_agent.py" beforeDir="false" afterPath="$PROJECT_DIR$/agents/technical/dev_agent.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/agents/technical/tester_agent.py" beforeDir="false" afterPath="$PROJECT_DIR$/agents/technical/tester_agent.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/graph_engine/nodes.py" beforeDir="false" afterPath="$PROJECT_DIR$/core/graph_engine/nodes.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/core/graph_engine/state.py" beforeDir="false" afterPath="$PROJECT_DIR$/core/graph_engine/state.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/core/llm/router.py" beforeDir="false" afterPath="$PROJECT_DIR$/core/llm/router.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/utils/fs_manager.py" beforeDir="false" afterPath="$PROJECT_DIR$/core/utils/fs_manager.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/utils/sanitizer.py" beforeDir="false" afterPath="$PROJECT_DIR$/core/utils/sanitizer.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/workflow/engine.py" beforeDir="false" afterPath="$PROJECT_DIR$/core/workflow/engine.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/interfaces/cli/hive_cli.py" beforeDir="false" afterPath="$PROJECT_DIR$/interfaces/cli/hive_cli.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/pipelines/cognitive_design_pipeline.py" beforeDir="false" afterPath="$PROJECT_DIR$/pipelines/cognitive_design_pipeline.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/pipelines/t0_velocity_pipeline.py" beforeDir="false" afterPath="$PROJECT_DIR$/pipelines/t0_velocity_pipeline.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/requirements.txt" beforeDir="false" afterPath="$PROJECT_DIR$/requirements.txt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/skills/planning/prd_factory.py" beforeDir="false" afterPath="$PROJECT_DIR$/skills/planning/prd_factory.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/try.py" beforeDir="false" afterPath="$PROJECT_DIR$/try.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -58,10 +74,12 @@
     "Python.genesis.executor": "Run",
     "Python.hh.executor": "Run",
     "Python.setup_env.executor": "Run",
+    "Python.try.executor": "Run",
     "RunOnceActivity.ShowReadmeOnStart": "true",
     "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
     "RunOnceActivity.git.unshallow": "true",
     "git-widget-placeholder": "main",
+    "last_opened_file_path": "C:/Users/user/PycharmProjects/PROJECT_HIVE/core/memory",
     "node.js.detected.package.eslint": "true",
     "node.js.detected.package.tslint": "true",
     "node.js.selected.package.eslint": "(autodetect)",
@@ -71,6 +89,9 @@
   }
 }]]></component>
   <component name="RecentsManager">
+    <key name="CopyFile.RECENT_KEYS">
+      <recent name="C:\Users\user\PycharmProjects\PROJECT_HIVE\core\memory" />
+    </key>
     <key name="MoveFile.RECENT_KEYS">
       <recent name="C:\Users\user\PycharmProjects\PROJECT_HIVE" />
     </key>
@@ -92,7 +113,7 @@
       <updated>1764705217510</updated>
       <workItem from="1764705218530" duration="2286000" />
       <workItem from="1765219884923" duration="2643000" />
-      <workItem from="1765550393922" duration="8129000" />
+      <workItem from="1765550393922" duration="29104000" />
     </task>
     <servers />
   </component>
@@ -103,6 +124,7 @@
     <SUITE FILE_PATH="coverage/PROJECT_HIVE$genesis.coverage" NAME="genesis Coverage Results" MODIFIED="1765219998330" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$/scripts" />
     <SUITE FILE_PATH="coverage/PROJECT_HIVE$hh.coverage" NAME="hh Coverage Results" MODIFIED="1765566127484" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$" />
     <SUITE FILE_PATH="coverage/PROJECT_HIVE$setup_env.coverage" NAME="setup_env Coverage Results" MODIFIED="1764706138516" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$/scripts" />
+    <SUITE FILE_PATH="coverage/PROJECT_HIVE$try.coverage" NAME="try Coverage Results" MODIFIED="1765608960561" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$" />
   </component>
   <component name="github-copilot-workspace">
     <instructionFileLocations>

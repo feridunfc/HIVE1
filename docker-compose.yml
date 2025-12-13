@@ -1,0 +1,43 @@
+version: '3.8'
+
+services:
+  # 🧠 BEYİN (Vektör Veritabanı)
+  chroma_db:
+    image: chromadb/chroma:latest
+    container_name: project_hive_chroma
+    volumes:
+      - ./chroma_data:/chroma/chroma
+    ports:
+      - "8000:8000"
+    environment:
+      - IS_PERSISTENT=TRUE
+      - ANONYMIZED_TELEMETRY=False
+    networks:
+      - hive_net
+    # Healthcheck kaldırıldı (Curl sorunu yaşamamak için)
+
+  # 🤖 GÖVDE (Agent Core)
+  hive-core:
+    build: .
+    container_name: project_hive_core
+    volumes:
+      - .:/app
+      - ./runs:/app/runs
+    environment:
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434/api
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - DEFAULT_CLOUD_MODEL=${DEFAULT_CLOUD_MODEL}
+      # Beyin Bağlantısı
+      - CHROMA_HOST=chroma_db
+      - CHROMA_PORT=8000
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - hive_net
+    depends_on:
+      - chroma_db  # Sadece başlama sırasını belirtir, sağlık kontrolünü beklemez
+
+networks:
+  hive_net:
+    driver: bridge

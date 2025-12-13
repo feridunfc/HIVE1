@@ -2,7 +2,7 @@
 from __future__ import annotations
 import uuid
 from typing import Dict, List, Any, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 from datetime import datetime
 
 
@@ -10,6 +10,7 @@ class NeuralState(BaseModel):
     """
     Shared state object for the Neural Graph Engine.
     Acts as the 'short-term memory' for the swarm.
+    Now equipped with RunManager for disk logging (Sprint 6.5).
     """
     # Kimlik ve Hedef
     run_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -28,8 +29,28 @@ class NeuralState(BaseModel):
     # Metadata
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
+    # --- SPRINT 6.5: Run Manager Integration ---
+    # PrivateAttr, Pydantic validasyonuna takılmaz ve serileştirilmez (JSON'a gitmez)
+    _run_manager: Any = PrivateAttr(default=None)
+
     class Config:
         arbitrary_types_allowed = True
+
+    def set_run_manager(self, manager: Any):
+        """Inject the RunManager to handle file I/O operations."""
+        self._run_manager = manager
+
+    def log_trace(self, agent: str, inp: str, out: str, dur: float):
+        """Log agent execution details to trace file via RunManager."""
+        if self._run_manager:
+            self._run_manager.log_agent_trace(agent, inp, out, dur)
+
+    def save_to_disk(self, filename: str, content: str):
+        """Save specific content to the artifacts folder on disk."""
+        if self._run_manager:
+            self._run_manager.save_artifact(filename, content)
+        # Memory'de de tut
+        self.artifacts[filename] = content
 
     def add_message(self, role: str, content: str, name: str = "System", **kwargs):
         """
@@ -50,9 +71,15 @@ class NeuralState(BaseModel):
         self.messages.append(msg)
 
     def add_artifact(self, key: str, value: Any, artifact_type: str = "text", metadata: Dict = None):
-        """Store a generated artifact (code, document, etc.)."""
+        """Store a generated artifact and auto-save to disk if possible."""
         self.artifacts[key] = value
-        # İstenirse artifact metadata'sı ana metadata'ya veya ayrı bir yere de eklenebilir
+
+        # SPRINT 6.5: Otomatik diske kaydetme (Eğer metinse)
+        if self._run_manager and isinstance(value, str):
+            # Dosya uzantısı yoksa .txt ekle (basit kontrol)
+            filename = key if "." in key else f"{key}.txt"
+            self._run_manager.save_artifact(filename, value)
+
         if metadata:
             if "artifact_meta" not in self.metadata:
                 self.metadata["artifact_meta"] = {}

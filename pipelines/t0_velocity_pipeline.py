@@ -1,75 +1,78 @@
-import asyncio
-from typing import Literal
-
-from core.workflow.engine import WorkflowGraph
-from core.graph_engine.state import NeuralState
-from core.utils.logger import get_logger
-
-# Agentlar
-from agents.cognitive.product_agent import ProductAgent
-from agents.cognitive.researcher_agent import ResearcherAgent
-from agents.cognitive.architect_agent import ArchitectAgent
-from agents.technical.dev_agent import DevAgent
-from agents.technical.tester_agent import TesterAgent
-from agents.technical.debugger_agent import DebuggerAgent
-
-logger = get_logger("T0Pipeline")
+from core.workflow.engine import WorkflowEngine
+from core.graph_engine.nodes import (
+    product_manager_node,
+    tech_researcher_node,
+    system_architect_node,
+    dev_agent_node,
+    tester_agent_node,
+    debugger_agent_node
+)
 
 
 class T0VelocityPipeline:
     """
-    Enterprise T0 Pipeline:
-    Plan -> Research -> Design -> Code -> Test <-> Fix (Max 3 Retries)
+    T0 Pipeline: Product -> Research -> Architect -> Dev -> Tester -> (Debugger loop) -> End
+    Optimized for Speed & Code Generation.
+    Includes 'Refusal Awareness' to prevent infinite security loops.
     """
 
     def __init__(self):
-        self.graph = WorkflowGraph()
+        self.engine = WorkflowEngine()
+        self._build_graph()
 
-        # 1. Durakları Ekle
-        self.graph.add_node("product", ProductAgent())
-        self.graph.add_node("research", ResearcherAgent())
-        self.graph.add_node("architect", ArchitectAgent())
-        self.graph.add_node("developer", DevAgent())
-        self.graph.add_node("tester", TesterAgent())
-        self.graph.add_node("debugger", DebuggerAgent())
+    def _build_graph(self):
+        # 1. Node'ları Ekle
+        self.engine.add_node("product", product_manager_node)
+        self.engine.add_node("research", tech_researcher_node)
+        self.engine.add_node("architect", system_architect_node)
+        self.engine.add_node("developer", dev_agent_node)
+        self.engine.add_node("tester", tester_agent_node)
+        self.engine.add_node("debugger", debugger_agent_node)
 
-        # 2. Düz Akış
-        self.graph.set_entry_point("product")
-        self.graph.add_edge("product", "research")
-        self.graph.add_edge("research", "architect")
-        self.graph.add_edge("architect", "developer")
-        self.graph.add_edge("developer", "tester")
+        # 2. Akışı Tanımla
+        self.engine.set_entry_point("product")
+        self.engine.add_edge("product", "research")
+        self.engine.add_edge("research", "architect")
+        self.engine.add_edge("architect", "developer")
+        self.engine.add_edge("developer", "tester")
 
-        # 3. Akıllı Karar Mekanizması (SİGORTALI)
-        def check_test_results(state: NeuralState) -> Literal["debugger", "end"]:
-            # Test sonuçlarını al
-            test_results = state.artifacts.get("test_results", {})
+        # 3. Koşullu Yönlendirme (Smart Routing)
+        self.engine.add_conditional_edges(
+            "tester",
+            self.should_debug,
+            {
+                "debugger": "debugger",
+                "end": "end"
+            }
+        )
 
-            # Başarılıysa bitir
-            if test_results.get("success", False):
-                logger.info("✅ Tests Passed! Pipeline Finishing.")
-                return "end"
+        self.engine.add_edge("debugger", "developer")
 
-            # Başarısızsa Deneme Sayısını Kontrol Et
-            current_retries = state.metadata.get("retry_count", 0)
+    def should_debug(self, state):
+        """
+        ROUTING LOGIC:
+        1. SUCCESS -> End
+        2. BLOCKED (Security/Policy) -> End (DO NOT DEBUG)
+        3. FAILURE (Bug) -> Debugger (Retry Loop)
+        """
+        results = state.get_artifact("test_results", {})
 
-            if current_retries >= 3:
-                logger.error("🛑 Max Retries (3) Reached. Stopping Pipeline to prevent infinite loop.")
-                return "end"
+        # A. Başarı Durumu
+        if results.get("success", False):
+            return "end"
 
-            # Sayacı artır ve Debugger'a git
-            state.metadata["retry_count"] = current_retries + 1
-            logger.warning(f"❌ Tests Failed! Routing to Debugger (Attempt {current_retries + 1}/3).")
+        # B. Güvenlik Engeli (YENİ - Sonsuz döngü kesici)
+        if results.get("blocked", False):
+            return "end"
+
+        # C. Hata Durumu (Debug edilebilir)
+        retries = state.get_artifact("retry_count", 0)
+        if retries < 3:
+            state.add_artifact("retry_count", retries + 1)
             return "debugger"
 
-        # Koşullu kenarı ekle
-        self.graph.add_conditional_edges("tester", check_test_results)
+        return "end"
 
-        # Debugger düzeltirse tekrar Developer'a dön (Loop)
-        self.graph.add_edge("debugger", "developer")
-
-    async def run(self, goal: str) -> NeuralState:
-        logger.info(f"🚀 T0 Velocity Pipeline Started: {goal}")
-        # Başlangıçta retry sayacını sıfırla
-        state = NeuralState(goal=goal, mode="t0", metadata={"retry_count": 0})
-        return await self.graph.run(state)
+    # --- KRİTİK DÜZELTME BURADA ---
+    async def run(self, goal: str, **kwargs):  # **kwargs ekledik ki run_manager hatası vermesin
+        return await self.engine.run(goal)

@@ -12,7 +12,7 @@ logger = get_logger("LLMRouter")
 
 class LLMRouter:
     """
-    Enterprise LLM Router with Circuit Breaker & Fast Fallback.
+    Enterprise LLM Router with Circuit Breaker, Fast Fallback & Trace Logging.
     Supports: Google Gemini, OpenAI, Ollama.
     """
 
@@ -26,12 +26,22 @@ class LLMRouter:
         start_time = time.time()
         msgs = messages or state.messages
 
+        # --- SPRINT 6.5: Trace Logger Helper ---
+        def _log(provider, model, status, error=None):
+            latency = time.time() - start_time
+            # State içinde RunManager var mı kontrol et
+            if hasattr(state, "_run_manager") and state._run_manager:
+                state._run_manager.log_router(provider, model, status, latency, error)
+
         # 1. PII Check (Güvenlik)
-        if "@" in str(msgs):  # Basit regex, geliştirilebilir
+        if "@" in str(msgs):  # Basit regex
+            _log("ollama", settings.DEFAULT_LOCAL_MODEL, "PII_DETECTED_LOCAL_FORCE")
+            logger.warning("🔒 PII Detected. Forcing LOCAL execution.")
             return await self._call_ollama(msgs)
 
         # 2. Circuit Breaker Kontrolü
         if time.time() < self.circuit_open_until:
+            _log("ollama", settings.DEFAULT_LOCAL_MODEL, "CIRCUIT_BREAKER_OPEN")
             logger.warning("⚡ Circuit Breaker OPEN. Skipping Cloud, using Local.")
             return await self._call_ollama(msgs)
 
@@ -40,26 +50,41 @@ class LLMRouter:
             if settings.GEMINI_API_KEY:
                 logger.info(f"💎 Routing to GEMINI ({settings.DEFAULT_CLOUD_MODEL})...")
                 response = await self._call_gemini(msgs)
-                self.cloud_failures = 0  # Başarılı olursa sayacı sıfırla
+
+                # Başarılı Bulut Çağrısı
+                self.cloud_failures = 0
+                _log("google", settings.DEFAULT_CLOUD_MODEL, "SUCCESS")
                 return response
 
             elif settings.OPENAI_API_KEY:
                 logger.info(f"☁️ Routing to OPENAI ({settings.DEFAULT_CLOUD_MODEL})...")
                 response = await self._call_openai(msgs)
+
+                # Başarılı Bulut Çağrısı
                 self.cloud_failures = 0
+                _log("openai", settings.DEFAULT_CLOUD_MODEL, "SUCCESS")
                 return response
 
         except Exception as e:
+            # Hata Loglama
+            _log("google", settings.DEFAULT_CLOUD_MODEL, "FAILED", str(e))
+
             # Hata durumunda Circuit Breaker'ı tetikle
             self.cloud_failures += 1
             if self.cloud_failures >= 3:
                 self.circuit_open_until = time.time() + self.CIRCUIT_TIMEOUT
                 logger.error("⚡ Too many failures. Opening Circuit Breaker.")
+                _log("system", "circuit_breaker", "OPENED")
 
             logger.error(f"❌ Cloud Model Failed: {e}. Fallback to LOCAL.")
 
             # FAST FALLBACK
+            _log("ollama", settings.DEFAULT_LOCAL_MODEL, "FALLBACK_TRIGGERED")
             return await self._call_ollama(msgs)
+
+        # Eğer hiçbir API key yoksa direkt local
+        _log("ollama", settings.DEFAULT_LOCAL_MODEL, "NO_CLOUD_KEYS")
+        return await self._call_ollama(msgs)
 
     async def _call_gemini(self, messages: List[Dict]) -> LLMResponse:
         # Google Native API (httpx ile hızlı ve hafif)
@@ -81,7 +106,11 @@ class LLMRouter:
                 raise Exception(f"Gemini Error {resp.status_code}: {resp.text}")
 
             data = resp.json()
-            content = data["candidates"][0]["content"]["parts"][0]["text"]
+            try:
+                content = data["candidates"][0]["content"]["parts"][0]["text"]
+            except (KeyError, IndexError):
+                # Güvenlik önlemi: Boş veya hatalı JSON dönerse
+                raise Exception(f"Invalid Gemini Response: {data}")
 
             return LLMResponse(
                 content=content,

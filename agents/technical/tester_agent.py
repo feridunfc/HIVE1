@@ -1,81 +1,107 @@
-# agents/technical/tester_agent.py
-from agents.base.base_agent import BaseAgent, AgentConfig
-from core.graph_engine.state import NeuralState
+import subprocess
+import ast
 from core.utils.logger import get_logger
+from core.graph_engine.state import NeuralState
+from core.utils.test_parser import TestFailureClassifier
+from core.utils.sanitizer import SecurityVisitor
 
-logger = get_logger("TesterAgent")
+logger = get_logger("Agent.TesterAgent")
 
 
-class TesterAgent(BaseAgent):
-    def __init__(self):
-        # DÜZELTME: Parametresiz init. Config içeride tanımlanıyor.
-        config = AgentConfig(
-            name="TesterAgent",
-            role="QA Engineer",
-            goal="Validate code syntax and logic.",
-            backstory="You are a meticulous tester. You check both syntax (compile) and logic (review).",
-            constraints=["Check syntax errors", "Review logic flaws"]
-        )
-        super().__init__(config)
+class TesterAgent:
+    """
+    Tester Agent v1.9 (Refusal Awareness)
+    Stops execution immediately if BLOCKED flag is present.
+    """
 
-    async def _build_user_prompt(self, state: NeuralState) -> str:
-        # Kodları Artifacts'ten al
-        code_map = state.artifacts.get("generated_code", {})
+    async def execute(self, state: NeuralState) -> NeuralState:
+        logger.info("Starting agent execution")
 
+        # 1. BLOCKED KONTROLÜ (EN KRİTİK GÜNCELLEME)
+        # Önceki adımın sonuçlarını oku
+        prev_results = state.get_artifact("test_results", {})
+
+        # Eğer 'blocked' ise, ASLA test çalıştırma, ASLA 'success' dönme.
+        if prev_results.get("blocked", False):
+            summary = prev_results.get("summary", "Security Policy")
+            logger.error(f"🛑 Tests SKIPPED: Execution BLOCKED by {summary}.")
+
+            # Mevcut durumu koru ve çık (Success=False kalır)
+            return state
+
+        # 2. Normal Akış (Sadece blok yoksa devam et)
+        code_map = state.get_artifact("generated_code", {})
         if not code_map:
-            return "No code found to test."
+            state.add_artifact("test_results", {"success": False, "error": "No Code"})
+            return state
 
-        # Kodları prompt için hazırla
-        context = ""
-        for filename, code in code_map.items():
-            context += f"\n--- FILE: {filename} ---\n```python\n{code}\n```\n"
+        if isinstance(code_map, str):
+            code_content = code_map
+        else:
+            code_content = list(code_map.values())[0]
 
-        return f"""
-        Review the following code for LOGICAL errors:
-        {context}
+        # String Kontrolü (Yedek - DevAgent bayrağı unutursa diye)
+        if "# BLOCKED" in code_content or "# SECURITY" in code_content:
+            logger.error("🛑 Execution Skipped: Code content marked as blocked.")
+            state.add_artifact("test_results", {
+                "success": False,
+                "blocked": True,
+                "summary": "Skipped due to blocked content marker"
+            })
+            return state
 
-        1. Does the code achieve the goal: "{state.goal}"?
-        2. Are there any obvious bugs?
-        3. Respond with "LOGIC PASS" if it looks good, or "LOGIC FAIL" with reasons.
-        """
+        with open("generated_app.py", "w", encoding="utf-8") as f:
+            f.write(code_content)
 
-    async def _process_response(self, response, state: NeuralState) -> str:
-        llm_content = getattr(response, "content", str(response))
+        # 3. Statik ve Dinamik Testler (Aynı kalıyor)
+        # ... (Geri kalanı mevcut kodun aynısı) ...
 
-        # 1. Deterministik Syntax Kontrolü (Python compile)
-        syntax_passed = True
-        syntax_errors = []
+        security_error = None
+        try:
+            tree = ast.parse(code_content)
+            validator = SecurityVisitor()
+            validator.visit(tree)
+        except ValueError as e:
+            security_error = str(e)
+        except SyntaxError as e:
+            security_error = f"SyntaxError: {e}"
 
-        code_map = state.artifacts.get("generated_code", {})
-        for filename, code in code_map.items():
+        if security_error:
+            success = False
+            output = f"SECURITY AUDIT FAILED: {security_error}"
+            logger.error(f"❌ Security Test Failed: {security_error}")
+        else:
             try:
-                # Kodu çalıştırmadan sadece derlemeyi dene (Syntax Check)
-                compile(code, filename, 'exec')
-                logger.info(f"✅ Syntax Check Passed: {filename}")
-            except SyntaxError as e:
-                syntax_passed = False
-                msg = f"SyntaxError in {filename}: line {e.lineno}, {e.msg}"
-                syntax_errors.append(msg)
-                logger.error(msg)
-                # State'e detaylı hata ekle (Debugger okusun diye)
-                state.add_error("syntax_error", msg, {"filename": filename, "lineno": e.lineno})
+                compile(code_content, "generated_app.py", "exec")
+                result = subprocess.run(
+                    ["python", "generated_app.py"],
+                    capture_output=True,
+                    text=True,
+                    timeout=10
+                )
+                success = (result.returncode == 0)
+                output = result.stdout + result.stderr
+            except Exception as e:
+                success = False
+                output = str(e)
 
-        # 2. LLM Mantık Kontrolü
-        logic_passed = "LOGIC PASS" in llm_content.upper() and "FAIL" not in llm_content.upper()
+        # Sonuçları Kaydet
+        diagnosis = TestFailureClassifier.classify(output) if not success else None
 
-        # 3. Genel Başarı Durumu
-        final_success = syntax_passed and logic_passed
-
-        # Test Sonucunu Kaydet
-        new_artifacts = state.artifacts.copy()
-        new_artifacts["test_results"] = {
-            "success": final_success,
-            "output": f"Syntax: {'OK' if syntax_passed else 'FAIL'}. Logic: {'OK' if logic_passed else 'FAIL'}.\nDetails: {llm_content}\nSyntax Errors: {syntax_errors}"
+        results = {
+            "success": success,
+            "blocked": False,  # Buraya geldiyse bloklanmamıştır
+            "output": output,
+            "error_type": diagnosis.error_type if diagnosis else ("SecurityError" if security_error else None),
+            "summary": diagnosis.context if diagnosis else (security_error if security_error else "Tests Passed"),
+            "failed_line": diagnosis.line if diagnosis else None
         }
-        state.artifacts = new_artifacts
 
-        status_msg = "TESTS PASSED" if final_success else "TESTS FAILED"
-        if not syntax_passed:
-            status_msg += f" (Syntax Errors: {len(syntax_errors)})"
+        state.add_artifact("test_results", results)
 
-        return f"{status_msg}. {llm_content[:100]}..."
+        if success:
+            logger.info("✅ Tests Passed!")
+        else:
+            logger.warning(f"❌ Tests Failed: {results['summary']}")
+
+        return state

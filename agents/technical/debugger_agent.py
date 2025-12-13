@@ -1,111 +1,100 @@
-# agents/technical/debugger_agent.py
-from typing import Any
-from agents.base.base_agent import BaseAgent, AgentConfig
+from core.utils.logger import get_logger
+from core.llm.router import LLMRouter
 from core.graph_engine.state import NeuralState
-from core.self_healing.engine import SelfHealingEngine
+from core.memory.archivist import Archivist
+from core.memory.vector_store import VectorStore  # <-- YENİ SİNAPS
+from core.utils.sanitizer import OutputSanitizer
+from core.utils.semantic_diff import SemanticDiff
+
+logger = get_logger("Agent.DebuggerAgent")
 
 
-class DebuggerAgent(BaseAgent):
+class DebuggerAgent:
     """
-    Advanced Debugger Agent.
-    Uses SelfHealingEngine to classify errors and generate repair strategies.
+    Debugger Agent v2.1 (Full Memory Access)
+    Accesses:
+    1. Short-Term Memory (State Artifacts)
+    2. Rule Memory (Archivist JSON)
+    3. Semantic Memory (VectorStore RAG)
     """
 
     def __init__(self):
-        config = AgentConfig(
-            name="DebuggerAgent",
-            role="Senior Debugger & Code Fixer",
-            goal="Analyze error logs, understand root causes, and apply fixes.",
-            backstory=(
-                "You are an expert debugger. You don't just guess; you analyze stack traces, "
-                "identify the exact line of failure, and provide surgical code fixes."
-            ),
-            constraints=[
-                "Return ONLY the fixed code block",
-                "Do not explain unless necessary",
-                "Maintain existing code structure"
-            ],
-            examples=["Fix syntax errors", "Resolve import errors", "Fix logic bugs"]
-        )
-        super().__init__(config)
-        # Sprint 3'te oluşturduğumuz motoru yüklüyoruz
-        self.engine = SelfHealingEngine()
+        self.router = LLMRouter()
+        self.archivist = Archivist()
+        self.vector_store = VectorStore()  # <-- Bağlantı Kuruldu
 
-    async def _build_user_prompt(self, state: NeuralState) -> str:
-        """
-        Durumu analiz eder:
-        1. Test sonuçlarına bakar.
-        2. Hata varsa SelfHealingEngine'den teşhis ve prompt ister.
-        """
+    async def execute(self, state: NeuralState) -> NeuralState:
+        logger.info("Starting agent execution")
 
-        # 1. Test Sonuçlarını Kontrol Et
-        test_res = state.artifacts.get("test_results", {})
+        # 1. Girdiler (Tester'ın normalize ettiği veriyi al)
+        test_results = state.get_artifact("test_results", {})
+        if test_results.get("success", False):
+            return state
 
-        # Eğer testler başarılıysa veya hiç test yoksa
-        if test_res.get("success", False):
-            self.logger.info("✅ Tests passed. No debugging needed.")
-            return "NO_OP: Tests passed. No action required."
+        error_summary = test_results.get("summary", "Unknown")
+        error_type = test_results.get("error_type", "GeneralError")
+        raw_output = test_results.get("output", "")
 
-        # 2. Hatayı ve Kodu Al
-        error_msg = test_res.get("output", "Unknown Error")
+        code_artifact = state.get_artifact("generated_code", "")
+        old_code = code_artifact if isinstance(code_artifact, str) else str(code_artifact)
 
-        code_map = state.artifacts.get("generated_code", {})
-        if not code_map:
-            return "NO_OP: No code found to debug."
+        # 2. HAFIZA SORGUSU (Dual Memory)
 
-        # İlk dosyayı al (MVP için)
-        filename, code = list(code_map.items())[0]
+        # A. Kural Hafızası (Archivist)
+        self.archivist.learn_lesson(error_type, f"Fix strategy for {error_summary}")
+        rule_context = self.archivist.recall_lessons()
 
-        # 3. Motoru Kullanarak Teşhis Koy (Diagnosis)
-        # Bu, hatanın türünü (Syntax, Logic, Import) belirler
-        diagnosis = self.engine.diagnose(error_msg, code)
+        # B. Semantik Hafıza (Vector Store - RAG)
+        # Hata mesajına veya kodun kendisine benzer geçmiş çözümleri ara
+        # Örn: "ImportError numpy" ile ilgili geçmiş kodları bul
+        vector_hits = self.vector_store.search(query=f"{error_type} {error_summary}", n_results=2)
 
-        self.logger.info(
-            f"🚑 Diagnosis: {diagnosis.type.value}",
-            extra={"file": filename, "details": diagnosis.details}
-        )
+        rag_context = ""
+        if vector_hits:
+            rag_context = "📚 RELEVANT PAST CODE SNIPPETS (FROM VECTOR MEMORY):\n"
+            for hit in vector_hits:
+                rag_context += f"--- Source: {hit['metadata']['source']} ---\n{hit['content'][:300]}...\n"
 
-        # 4. Motorun ürettiği "Akıllı Prompt"u döndür
-        # Örn: "Fix Syntax Error in line 5..."
-        return diagnosis.fix_prompt
+        # 3. TEŞHİS ve DÜZELTME
+        logger.info(f"🚑 Fixing {error_type} using RAG & Rules.")
 
-    async def _process_response(self, response: Any, state: NeuralState) -> str:
-        """
-        LLM'den gelen düzeltilmiş kodu işler ve State'i günceller.
-        """
-        content = getattr(response, "content", str(response))
+        prompt = [
+            {"role": "system", "content": "You are a Python Debugging Expert. Apply a surgical fix."},
+            {"role": "user", "content": f"""
+            GOAL: Fix the code.
 
-        # Eğer işlem yapılmasına gerek yoksa çık
-        if "NO_OP" in content:
-            return content
+            ERROR TYPE: {error_type}
+            SUMMARY: {error_summary}
+            FULL LOG:
+            {raw_output[-500:]} 
 
-        # 1. Markdown Temizliği (Kod Bloğunu Ayıkla)
-        fixed_code = content
-        if "```" in content:
-            parts = content.split("```")
-            # Genelde: [0] text, [1] code, [2] text
-            if len(parts) >= 2:
-                # python/javascript gibi dil etiketlerini temizle
-                fixed_code = parts[1].replace("python", "").replace("javascript", "").strip()
+            BROKEN CODE:
+            ```python
+            {old_code}
+            ```
 
-        # 2. Patch Uygulama (State Artifact Güncelleme)
-        code_map = state.artifacts.get("generated_code", {})
-        if code_map:
-            filename = list(code_map.keys())[0]
+            🧠 MEMORY CONTEXT:
+            {rule_context}
 
-            # Yeni artifact sözlüğü oluştur (Immutable prensibi için kopya)
-            new_artifacts = state.artifacts.copy()
+            {rag_context}
 
-            # Kodu güncelle
-            new_artifacts["generated_code"] = {filename: fixed_code}
+            INSTRUCTIONS:
+            1. Return ONLY the corrected python code.
+            2. Do NOT change logic unrelated to the error (Anti-Delirium).
+            3. Ensure valid syntax and security.
+            """}
+        ]
 
-            # Test sonuçlarını SİL (Ki pipeline döngüsünde tekrar test edilsin)
-            if "test_results" in new_artifacts:
-                del new_artifacts["test_results"]
+        response = await self.router.route(state, prompt)
+        new_code = OutputSanitizer.clean_code(response.content)
 
-            # State'i güncelle
-            state.artifacts = new_artifacts
+        # 4. RAPORLAMA (Diff)
+        diff = SemanticDiff.get_diff(old_code, new_code)
+        logger.info(f"🔍 Fix Applied:\n{diff}")
+        state.add_artifact("last_fix_diff", diff)
 
-            return f"Applied fix to '{filename}'. Ready for re-test.\nPreview: {fixed_code[:50]}..."
+        # 5. KAYIT
+        state.add_artifact("generated_code", new_code)
+        state.save_to_disk("generated_app.py", new_code)
 
-        return "Could not apply fix: No source file found."
+        return state

@@ -7,8 +7,7 @@ from pathlib import Path
 
 class RunManager:
     """
-    Sprint 6.5: Merkezi Dosya ve Run Yöneticisi.
-    Her çalışmayı 'runs/' altında izole eder.
+    Sprint 6.5.2: Merkezi Dosya, Run ve Metrik Yöneticisi.
     """
 
     def __init__(self, goal_preview: str):
@@ -43,7 +42,7 @@ class RunManager:
             "timestamp": datetime.now().isoformat(),
             "agent": agent_name,
             "duration": duration,
-            "input_snippet": str(input_data)[:200],  # Tamamını basıp logu şişirmeyelim
+            "input_snippet": str(input_data)[:200],
             "output": str(output_data)
         }
         with open(self.agent_trace_path, "a", encoding="utf-8") as f:
@@ -55,3 +54,11 @@ class RunManager:
         with open(path, "w", encoding="utf-8") as f:
             f.write(content)
         return str(path)
+
+    # --- SPRINT 6.5.1 EKLENTİSİ ---
+    def save_metrics(self, metrics: dict):
+        """Sistemin performans karnesini çıkarır."""
+        metrics_path = self.base_dir / "system_metrics.json"
+        with open(metrics_path, "w", encoding="utf-8") as f:
+            json.dump(metrics, f, indent=4, ensure_ascii=False)
+        return str(metrics_path)
