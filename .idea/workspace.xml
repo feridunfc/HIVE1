@@ -5,33 +5,7 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="2fa748ba-c292-460c-a42e-cc0417c717af" name="Changes" comment="">
-      <change afterPath="$PROJECT_DIR$/agents/technical/test_auditor_agent.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/core/code_exec/__init__.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/core/graph_engine/step_router.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/core/graph_engine/workflow.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/core/monitoring/metrics.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/scripts/test_supervisor.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/skills/registry.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/skills/sandbox/__init__.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/skills/sandbox/docker_sandbox.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.env" beforeDir="false" afterPath="$PROJECT_DIR$/.env" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/agents/base/base_agent.py" beforeDir="false" afterPath="$PROJECT_DIR$/agents/base/base_agent.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/agents/cognitive/researcher_agent.py" beforeDir="false" afterPath="$PROJECT_DIR$/agents/cognitive/researcher_agent.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/agents/cognitive/supervisor_agent.py" beforeDir="false" afterPath="$PROJECT_DIR$/agents/cognitive/supervisor_agent.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/agents/technical/dev_agent.py" beforeDir="false" afterPath="$PROJECT_DIR$/agents/technical/dev_agent.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/agents/technical/tester_agent.py" beforeDir="false" afterPath="$PROJECT_DIR$/agents/technical/tester_agent.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core/__init__.py" beforeDir="false" afterPath="$PROJECT_DIR$/core/__init__.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core/memory/archivist.py" beforeDir="false" afterPath="$PROJECT_DIR$/core/memory/archivist.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core/telemetry/metrics.py" beforeDir="false" afterPath="$PROJECT_DIR$/core/telemetry/metrics.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core/utils/sanitizer.py" beforeDir="false" afterPath="$PROJECT_DIR$/core/utils/sanitizer.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/docker-compose.yml" beforeDir="false" afterPath="$PROJECT_DIR$/docker-compose.yml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/generated_app.py" beforeDir="false" afterPath="$PROJECT_DIR$/generated_app.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/requirements.txt" beforeDir="false" afterPath="$PROJECT_DIR$/requirements.txt" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/runs/lessons.json" beforeDir="false" afterPath="$PROJECT_DIR$/runs/lessons.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/skills/code_exec/__init__.py" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/skills/code_exec/sandbox_runner.py" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/skills/research/advanced_research.py" beforeDir="false" afterPath="$PROJECT_DIR$/skills/research/advanced_research.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.env" beforeDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -54,12 +28,12 @@
     &quot;assignee&quot;: &quot;feridunfc&quot;
   }
 }</component>
-  <component name="GithubPullRequestsUISettings"><![CDATA[{
-  "selectedUrlAndAccountId": {
-    "url": "https://github.com/feridunfc/HIVE1.git",
-    "accountId": "3bbf0f97-e76f-4c49-b1d6-654dea2be892"
+  <component name="GithubPullRequestsUISettings">{
+  &quot;selectedUrlAndAccountId&quot;: {
+    &quot;url&quot;: &quot;https://github.com/feridunfc/HIVE1.git&quot;,
+    &quot;accountId&quot;: &quot;3bbf0f97-e76f-4c49-b1d6-654dea2be892&quot;
   }
-}]]></component>
+}</component>
   <component name="ProjectColorInfo">{
   &quot;associatedIndex&quot;: 6
 }</component>
@@ -78,7 +52,7 @@
     "RunOnceActivity.ShowReadmeOnStart": "true",
     "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
     "RunOnceActivity.git.unshallow": "true",
-    "git-widget-placeholder": "feature/enterprise-core",
+    "git-widget-placeholder": "main",
     "last_opened_file_path": "C:/Users/user/PycharmProjects/PROJECT_HIVE/core/monitoring",
     "node.js.detected.package.eslint": "true",
     "node.js.detected.package.tslint": "true",
@@ -116,7 +90,7 @@
       <updated>1764705217510</updated>
       <workItem from="1764705218530" duration="2286000" />
       <workItem from="1765219884923" duration="2643000" />
-      <workItem from="1765550393922" duration="58299000" />
+      <workItem from="1765550393922" duration="58613000" />
     </task>
     <servers />
   </component>

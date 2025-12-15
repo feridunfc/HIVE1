@@ -23,3 +23,5 @@ htmlcov/
 __pycache__/
 
 output/
+
+.env
