@@ -6,45 +6,48 @@ logger = get_logger("OutputSanitizer")
 
 
 class SecurityVisitor(ast.NodeVisitor):
-    """
-    AST Security Analyst.
-    Checks for dangerous functions and imports (including sub-modules).
-    """
-
-    def __init__(self):
-        self.dangerous_functions = {'eval', 'exec', 'compile', 'globals', 'locals'}
-        self.forbidden_imports = {'telnetlib', 'ftplib', 'pickle', 'xmlrpc', 'subprocess'}
+    def __init__(self, allow_subprocess: bool = False):
+        self.allow_subprocess = allow_subprocess
+        # Mutlak Yasaklar
+        self.absolute_forbidden = {'eval', 'exec', 'compile', 'globals', 'locals', 'pickle', 'xmlrpc'}
+        # Koşullu Yasaklar
+        self.conditional_forbidden = {'subprocess'}
 
     def visit_Call(self, node):
-        if isinstance(node.func, ast.Name) and node.func.id in self.dangerous_functions:
-            raise ValueError(f"Security Risk: Direct usage of '{node.func.id}()' is forbidden.")
-        elif isinstance(node.func, ast.Attribute) and node.func.attr in self.dangerous_functions:
-            raise ValueError(f"Security Risk: Attribute usage of '.{node.func.attr}()' is forbidden.")
+        func_name = ""
+        if isinstance(node.func, ast.Name):
+            func_name = node.func.id
+        elif isinstance(node.func, ast.Attribute):
+            func_name = node.func.attr
+
+        if func_name in self.absolute_forbidden:
+            raise ValueError(f"Security Risk: Usage of '{func_name}()' is strictly forbidden.")
         self.generic_visit(node)
 
     def visit_Import(self, node):
         for alias in node.names:
-            # --- MİKRO-FIX: Submodule Bypass (subprocess.run) ---
-            root_module = alias.name.split('.')[0]
-            if root_module in self.forbidden_imports:
-                raise ValueError(f"Security Risk: Import of '{alias.name}' is forbidden.")
+            root = alias.name.split('.')[0]
+            if root in self.absolute_forbidden:
+                raise ValueError(f"Security Risk: Import of '{root}' is strictly forbidden.")
+
+            if root in self.conditional_forbidden and not self.allow_subprocess:
+                raise ValueError(f"Security Risk: Import of '{root}' is forbidden in this context.")
         self.generic_visit(node)
 
     def visit_ImportFrom(self, node):
-        # From importlarda zaten module adı başta gelir ama yine de garantiye alalım
-        if node.module and node.module.split('.')[0] in self.forbidden_imports:
-            raise ValueError(f"Security Risk: Import from '{node.module}' is forbidden.")
+        if node.module:
+            root = node.module.split('.')[0]
+            if root in self.absolute_forbidden:
+                raise ValueError(f"Security Risk: Import from '{root}' is strictly forbidden.")
+            if root in self.conditional_forbidden and not self.allow_subprocess:
+                raise ValueError(f"Security Risk: Import from '{root}' is forbidden in this context.")
         self.generic_visit(node)
 
 
 class OutputSanitizer:
-    """
-    Enterprise Quality Gate v3.1 (Hard Stop + Import Fix)
-    """
-
     @staticmethod
-    def clean_code(text: str) -> str:
-        # Regex clean...
+    def clean_code(text: str, allow_subprocess: bool = False) -> str:  # <-- İşte eksik olan parametre buydu!
+        # Regex clean
         pattern = r"```(?:python)?\s*(.*?)```"
         matches = re.findall(pattern, text, re.DOTALL)
         code = max(matches, key=len) if matches else text
@@ -55,32 +58,15 @@ class OutputSanitizer:
 
         try:
             tree = ast.parse(code)
-
-            # A. Security Check (Hard Gate)
-            validator = SecurityVisitor()
+            # Parametreyi iletiyoruz
+            validator = SecurityVisitor(allow_subprocess=allow_subprocess)
             validator.visit(tree)
-
-            # B. Auto-Format
-            try:
-                formatted_code = ast.unparse(tree)
-            except AttributeError:
-                formatted_code = code
-
-            return formatted_code
-
+            return code
         except ValueError as e:
-            # HARD STOP: Güvenlik İhlali
             if "Security Risk" in str(e):
                 logger.error(f"🛑 SECURITY VIOLATION BLOCKED: {e}")
                 raise e
-
-            logger.warning(f"⚠️ Value Error: {e}")
             return code
-
-        except SyntaxError as e:
-            logger.warning(f"⚠️ Syntax Error: {e}")
-            return code
-
         except Exception as e:
-            logger.error(f"❌ Sanitizer Critical Error: {e}")
+            logger.error(f"❌ Sanitizer Error: {e}")
             return code

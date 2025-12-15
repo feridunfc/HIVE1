@@ -1,102 +1,20 @@
-# from __future__ import annotations
-# from dataclasses import dataclass, field
-# from typing import Any, Dict, List
-#
-# from core.graph_engine.nodes import BaseNode
-# from core.graph_engine.state import NeuralState
-# from core.llm.router import LLMRouter
-# from core.utils.logger import get_logger
-#
-#
-# @dataclass
-# class AgentConfig:
-#     name: str
-#     role: str
-#     goal: str
-#     backstory: str = ""
-#     constraints: List[str] = field(default_factory=list)
-#     examples: List[str] = field(default_factory=list)
-#     tools: List[str] = field(default_factory=list)
-#     capabilities: List[str] = field(default_factory=list)
-#     max_retries: int = 1
-#     timeout: int = 60
-#
-#
-# class BaseAgent(BaseNode):
-#     def __init__(self, config: AgentConfig) -> None:
-#         super().__init__(config.name)
-#         self.config = config
-#         self.router = LLMRouter()
-#         self.logger = get_logger(f"Agent.{config.name}")
-#
-#     async def _build_user_prompt(self, state: NeuralState) -> str:
-#         raise NotImplementedError
-#
-#     async def _process_response(self, response: Any, state: NeuralState) -> str:
-#         return getattr(response, "content", str(response))
-#
-#     def _build_system_prompt(self, state: NeuralState) -> str:
-#         lines = [
-#             f"You are {self.config.name}, a {self.config.role}.",
-#             f"GOAL: {self.config.goal}",
-#         ]
-#         if self.config.backstory:
-#             lines.append(f"BACKSTORY: {self.config.backstory}")
-#         if self.config.capabilities:
-#             lines.append("CAPABILITIES:")
-#             lines.extend(f"- {c}" for c in self.config.capabilities)
-#         if self.config.constraints:
-#             lines.append("CONSTRAINTS:")
-#             lines.extend(f"- {c}" for c in self.config.constraints)
-#         if self.config.tools:
-#             lines.append(f"TOOLS AVAILABLE: {', '.join(self.config.tools)}")
-#         return "\n".join(lines)
-#
-#     async def execute(self, state: NeuralState) -> NeuralState:
-#         self.logger.info(
-#             "Starting agent execution",
-#             extra={"run_id": state.run_id, "step": state.step},
-#         )
-#
-#         system_msg = {"role": "system", "content": self._build_system_prompt(state)}
-#         user_content = await self._build_user_prompt(state)
-#         user_msg = {"role": "user", "content": user_content}
-#
-#         messages: List[Dict[str, Any]] = [system_msg] + state.messages + [user_msg]
-#         response = await self.router.route(state, messages=messages)
-#         result_content = await self._process_response(response, state)
-#
-#         state.add_message(
-#             role="assistant",
-#             content=result_content,
-#             name=self.config.name,
-#             metadata={
-#                 "model": getattr(response, "model", None),
-#                 "provider": getattr(response, "provider", None),
-#                 "latency": getattr(response, "latency", None),
-#             },
-#         )
-#
-#         self.logger.info(
-#             "Agent execution finished",
-#             extra={"run_id": state.run_id, "step": state.step},
-#         )
-#         return state
-#
-#     async def run(self, state: NeuralState) -> NeuralState:
-#         return await self.execute(state)
-
-
-
-# agents/base/base_agent.py (sadece değişen kısım)
-from __future__ import annotations
+from abc import ABC, abstractmethod
+from typing import List, Dict, Any
 from dataclasses import dataclass, field
-from typing import Any, Dict, List
-from pathlib import Path  # ← yeni import
-from core.graph_engine.nodes import BaseNode
-from core.graph_engine.state import NeuralState
-from core.llm.router import LLMRouter
+from datetime import datetime
+import asyncio
+from enum import Enum
+
 from core.utils.logger import get_logger
+from core.graph_engine.state import NeuralState
+from core.monitoring.metrics import AgentMetrics
+
+
+class AgentStatus(Enum):
+    IDLE = "idle"
+    PROCESSING = "processing"
+    ERROR = "error"
+    CIRCUIT_OPEN = "circuit_open"
 
 
 @dataclass
@@ -104,80 +22,95 @@ class AgentConfig:
     name: str
     role: str
     goal: str
-    backstory: str = ""
-    constraints: List[str] = field(default_factory=list)
-    examples: List[str] = field(default_factory=list)
     tools: List[str] = field(default_factory=list)
-    capabilities: List[str] = field(default_factory=list)
-    max_retries: int = 1
-    timeout: int = 60
-    output_dir: str = "output"
+    max_retries: int = 3
+    timeout_seconds: int = 60
 
 
-class BaseAgent(BaseNode):
-    def __init__(self, config: AgentConfig) -> None:
-        super().__init__(config.name)
+class CircuitBreaker:
+    """Prevents cascading failures."""
+
+    def __init__(self, threshold=3, recovery_timeout=60):
+        self.failures = 0
+        self.threshold = threshold
+        self.recovery_timeout = recovery_timeout
+        self.last_failure_time = None
+        self.is_open = False
+
+    def check(self) -> bool:
+        if not self.is_open: return True
+        if (datetime.now() - self.last_failure_time).total_seconds() > self.recovery_timeout:
+            self.is_open = False
+            self.failures = 0
+            return True
+        return False
+
+    def record_failure(self):
+        self.failures += 1
+        if self.failures >= self.threshold:
+            self.is_open = True
+            self.last_failure_time = datetime.now()
+
+    def record_success(self):
+        self.failures = 0
+        self.is_open = False
+
+
+class BaseAgent(ABC):
+    """
+    Enterprise Base Agent v2.0
+    """
+
+    def __init__(self, config: AgentConfig):
         self.config = config
-        self.router = LLMRouter()
         self.logger = get_logger(f"Agent.{config.name}")
-
-    async def _build_user_prompt(self, state: NeuralState) -> str:
-        raise NotImplementedError
-
-    async def _process_response(self, response: Any, state: NeuralState) -> str:
-        # --- YENİ: Path uyumluluğu ---
-        if hasattr(self, 'output_dir') and self.output_dir:
-            Path(self.output_dir).mkdir(parents=True, exist_ok=True)
-        # --- YENİ: Path uyumluluğu ---
-        return getattr(response, "content", str(response))
-
-    def _build_system_prompt(self, state: NeuralState) -> str:
-        lines = [
-            f"You are {self.config.name}, a {self.config.role}.",
-            f"GOAL: {self.config.goal}",
-        ]
-        if self.config.backstory:
-            lines.append(f"BACKSTORY: {self.config.backstory}")
-        if self.config.capabilities:
-            lines.append("CAPABILITIES:")
-            lines.extend(f"- {c}" for c in self.config.capabilities)
-        if self.config.constraints:
-            lines.append("CONSTRAINTS:")
-            lines.extend(f"- {c}" for c in self.config.constraints)
-        if self.config.tools:
-            lines.append(f"TOOLS AVAILABLE: {', '.join(self.config.tools)}")
-        return "\n".join(lines)
+        self.status = AgentStatus.IDLE
+        self.metrics = AgentMetrics()
+        self.circuit_breaker = CircuitBreaker()
+        self._state_lock = asyncio.Lock()
 
     async def execute(self, state: NeuralState) -> NeuralState:
-        self.logger.info(
-            "Starting agent execution",
-            extra={"run_id": state.run_id, "step": state.step},
-        )
+        async with self._state_lock:
+            if not self.circuit_breaker.check():
+                self.logger.error("🛑 Circuit Breaker OPEN. Skipping execution.")
+                state.add_artifact("error", "Service Unavailable (Circuit Open)")
+                return state
 
-        system_msg = {"role": "system", "content": self._build_system_prompt(state)}
-        user_content = await self._build_user_prompt(state)
-        user_msg = {"role": "user", "content": user_content}
+            self.status = AgentStatus.PROCESSING
+            start_time = datetime.now()
 
-        messages: List[Dict[str, Any]] = [system_msg] + state.messages + [user_msg]
-        response = await self.router.route(state, messages=messages)
-        result_content = await self._process_response(response, state)
+            try:
+                result_state = await self._execute_with_retry(state)
 
-        state.add_message(
-            role="assistant",
-            content=result_content,
-            name=self.config.name,
-            metadata={
-                "model": getattr(response, "model", None),
-                "provider": getattr(response, "provider", None),
-                "latency": getattr(response, "latency", None),
-            },
-        )
+                duration = (datetime.now() - start_time).total_seconds()
+                self.metrics.record(success=True, latency=duration)
+                self.circuit_breaker.record_success()
+                self.status = AgentStatus.IDLE
+                return result_state
 
-        self.logger.info(
-            "Agent execution finished",
-            extra={"run_id": state.run_id, "step": state.step},
-        )
-        return state
+            except Exception as e:
+                duration = (datetime.now() - start_time).total_seconds()
+                self.metrics.record(success=False, latency=duration, error=str(e))
+                self.circuit_breaker.record_failure()
+                self.status = AgentStatus.ERROR
 
-    async def run(self, state: NeuralState) -> NeuralState:
-        return await self.execute(state)
+                self.logger.error(f"❌ Critical Agent Failure: {e}")
+                state.add_artifact("error", str(e))
+                return state
+
+    async def _execute_with_retry(self, state: NeuralState) -> NeuralState:
+        last_error = None
+        for attempt in range(self.config.max_retries):
+            try:
+                return await self._execute_core(state)
+            except Exception as e:
+                last_error = e
+                self.metrics.increment_retry()
+                self.logger.warning(f"⚠️ Attempt {attempt + 1} failed: {e}. Retrying...")
+                await asyncio.sleep(2 ** attempt)
+
+        raise last_error
+
+    @abstractmethod
+    async def _execute_core(self, state: NeuralState) -> NeuralState:
+        pass

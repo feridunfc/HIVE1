@@ -1,74 +1,96 @@
 import json
 import os
-from pathlib import Path
+import uuid
+from typing import List, Dict, Any
+from datetime import datetime
 from core.utils.logger import get_logger
+from difflib import SequenceMatcher
 
 logger = get_logger("Archivist")
+MEMORY_FILE = "/app/data/strategy_memory.json"
 
 
 class Archivist:
     """
-    Proje seviyesinde kalıcı hafıza yöneticisi.
-    Normalize edilmiş hata türleriyle 'runs/lessons.json' dosyasını yönetir.
+    Archivist v1.1 (Selective Memory)
+    Features:
+    - High similarity threshold (>0.7)
+    - Noise filtering (min length > 20)
+    - Strict archival policy placeholders
     """
 
     def __init__(self):
-        self.memory_file = Path("runs/lessons.json")
-        self._ensure_memory_exists()
+        self._ensure_memory_file()
 
-    def _ensure_memory_exists(self):
-        if not self.memory_file.exists():
-            self.memory_file.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.memory_file, "w", encoding="utf-8") as f:
-                json.dump({"lessons": []}, f)
+    def _ensure_memory_file(self):
+        if not os.path.exists("/app/data"):
+            try:
+                os.makedirs("/app/data")
+            except FileExistsError:
+                pass
+        if not os.path.exists(MEMORY_FILE):
+            with open(MEMORY_FILE, 'w') as f:
+                json.dump([], f)
 
-    def learn_lesson(self, error_type: str, solution: str):
-        """
-        Yeni bir dersi kaydeder.
-        Hata tipini normalize eder (örn: 'SyntaxError: invalid syntax' -> 'SyntaxError')
-        """
+    def archive_success(self, goal: str, plan: List[str]):
+        """Saves a strategy if it's unique and high quality."""
+        # TODO: Implement stricter success criteria (e.g. check for 'forced_pass' flag from Tester)
+        # to prevent archiving false positives or weak tests.
+
         try:
-            # --- MICRO-FIX 2: Error Normalization ---
-            # Hata mesajı çok uzunsa veya detay içeriyorsa sadece kökünü al
-            clean_type = error_type.split(":")[0].strip()
-            # ----------------------------------------
+            with open(MEMORY_FILE, 'r') as f:
+                memory = json.load(f)
 
-            with open(self.memory_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
+            # Duplikasyon Kontrolü
+            for entry in memory:
+                if entry.get('goal') == goal:
+                    return
 
-            # Mükerrer kayıt önleme
-            entry = {"type": clean_type, "solution": solution}
+            entry = {
+                "id": str(uuid.uuid4()),
+                "goal": goal,
+                "plan": plan,
+                "timestamp": datetime.now().isoformat(),
+                "version": "1.1"
+            }
 
-            # Liste içinde var mı kontrol et (Birebir eşleşme)
-            if entry not in data["lessons"]:
-                data["lessons"].append(entry)
+            memory.append(entry)
 
-                with open(self.memory_file, "w", encoding="utf-8") as f:
-                    json.dump(data, f, indent=4, ensure_ascii=False)
-                logger.info(f"🧠 Persistent Memory: Learned new lesson for '{clean_type}'")
-            else:
-                logger.debug(f"🧠 Lesson for '{clean_type}' already exists.")
+            with open(MEMORY_FILE, 'w') as f:
+                json.dump(memory, f, indent=2)
+
+            logger.info(f"💾 Strategy Archived: '{goal[:40]}...' ({len(plan)} steps)")
 
         except Exception as e:
-            logger.error(f"Failed to save lesson: {e}")
+            logger.error(f"Archival failed: {e}")
 
-    def recall_lessons(self) -> str:
-        """Tüm dersleri string olarak döndürür."""
+    def retrieve_relevant_plan(self, current_goal: str) -> List[str]:
+        """Returns a proven plan if a highly similar goal exists."""
+        # Noise Filtering: Çok kısa hedefler için hafızayı yorma
+        if len(current_goal) < 20:
+            return []
+
         try:
-            if not self.memory_file.exists():
-                return ""
+            with open(MEMORY_FILE, 'r') as f:
+                memory = json.load(f)
 
-            with open(self.memory_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
+            best_match = None
+            highest_ratio = 0.0
 
-            if not data["lessons"]:
-                return ""
+            for entry in memory:
+                ratio = SequenceMatcher(None, current_goal.lower(), entry['goal'].lower()).ratio()
 
-            lessons_str = "📚 PROJECT MEMORY (LESSONS LEARNED):\n"
-            # Son 5 dersi getir
-            for item in data["lessons"][-5:]:
-                lessons_str += f"- Issue: {item['type']} -> Fix: {item['solution']}\n"
+                # SIKI EŞİK DEĞERİ (Stricter Threshold)
+                if ratio > 0.7 and ratio > highest_ratio:
+                    highest_ratio = ratio
+                    best_match = entry['plan']
 
-            return lessons_str
-        except Exception:
-            return ""
+            if best_match:
+                logger.info(f"🧠 Memory Hit! Recalled strategy with {int(highest_ratio * 100)}% similarity.")
+                return best_match
+
+            return []
+
+        except Exception as e:
+            logger.error(f"Memory retrieval failed: {e}")
+            return []

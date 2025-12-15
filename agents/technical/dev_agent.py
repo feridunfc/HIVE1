@@ -1,114 +1,100 @@
-from core.utils.logger import get_logger
-from core.llm.router import LLMRouter
+import re
+from typing import Dict, Any
+from agents.base.base_agent import BaseAgent, AgentConfig
 from core.graph_engine.state import NeuralState
-from core.utils.sanitizer import OutputSanitizer
-from core.memory.archivist import Archivist
-from core.memory.vector_store import VectorStore
-
-logger = get_logger("Agent.DevAgent")
+from core.llm.router import LLMRouter
 
 
-class DevAgent:
+# Sandbox ve Archivist importlarını kaldırdık!
+
+class DevAgent(BaseAgent):
     """
-    DevAgent v2.3 (Final Integrated Version)
-    Features:
-    1. RAG Memory (Context Awareness)
-    2. Archivist (Rule Learning)
-    3. Hard Security Gate (Sanitizer)
-    4. Blocked State Reporting (Refusal Awareness)
+    DevAgent v2.2 (Pure Creator)
+    Role: Implements code based on plan.
+    Authority: CANNOT execute code. CANNOT access memory directly.
+    Responsibility: Write strict, high-quality Python code.
     """
 
     def __init__(self):
+        config = AgentConfig(
+            name="DevAgent",
+            role="Senior Python Developer",
+            goal="Write clean, executable Python code satisfying requirements.",
+            tools=[]  # Sandbox aracı elinden alındı
+        )
+        super().__init__(config)
         self.router = LLMRouter()
-        self.archivist = Archivist()
-        self.vector_store = VectorStore()  # <-- RAG Motoru (Hipokampus)
 
-    async def execute(self, state: NeuralState) -> NeuralState:
-        logger.info("Starting agent execution")
+    async def _execute_core(self, state: NeuralState) -> NeuralState:
+        self.logger.info("🧪 DevAgent active. Drafting implementation...")
 
-        # 1. Girdileri Al
-        prd = state.get_artifact("prd_content", "No PRD provided.")
-        architecture = state.get_artifact("architecture_diagram", "No Architecture provided.")
+        # 1. Girdileri Topla
+        goal = state.goal
+        plan = state.get_artifact("execution_plan", [])
+        tech_stack = state.get_artifact("tech_stack", "Standard Python 3.11")
 
-        # 2. HAFIZA TARAMASI (RAG)
-        # Hedefe uygun eski kodları veya dokümanları getir
-        # Bu kısım çok önemli, silinmemeli!
-        rag_hits = self.vector_store.search(query=state.goal, n_results=2)
+        # Feedback varsa al (Auditor veya Tester'dan gelen)
+        feedback = state.get_artifact("debug_feedback", None)
+        feedback_prompt = f"\n⚠️ FEEDBACK FROM QA/AUDIT: {feedback}\nFIX THIS ISSUE IMMEDIATELY." if feedback else ""
 
-        rag_context = ""
-        if rag_hits:
-            rag_context = "📚 RELEVANT PROJECT CONTEXT (EXISTING CODEBASE):\n"
-            for hit in rag_hits:
-                # Sadece kod parçalarını al, temizle ve bağlama ekle
-                source = hit['metadata'].get('source', 'unknown')
-                content = hit['content'][:500].replace("\n", " ")
-                rag_context += f"- Source: {source} | Snippet: {content}...\n"
-            logger.info(f"🧠 RAG: Retrieved {len(rag_hits)} relevant snippets.")
-        else:
-            logger.info("🧠 RAG: No relevant memories found.")
+        # 2. Prompt Hazırla
+        system_prompt = f"""
+        You are a Senior Python Developer.
+        Your task: Write a COMPLETE, RUNNABLE Python script (main.py) for the user's goal.
 
-        # 3. KURAL HAFIZASI (Archivist)
-        persistent_memory = self.archivist.recall_lessons()
+        Tech Stack: {tech_stack}
 
-        # 4. Prompt Hazırla (Zenginleştirilmiş)
-        # Prompt'un tam hali burada:
+        Requirements:
+        1. Use 'if __name__ == "__main__":' block.
+        2. Handle exceptions gracefully.
+        3. If the goal asks for a specific class or function, implement it exactly.
+        4. Include unit tests using 'unittest' or 'assert' statements within the same file if no separate test requirement exists.
+        5. Output ONLY the code inside ```python ... ``` blocks.
+        """
+
+        user_prompt = f"""
+        CURRENT TASK: {goal}
+        FULL PLAN: {plan}
+        {feedback_prompt}
+
+        Write the code now. Do not execute it. Just write it.
+        """
+
         prompt = [
-            {"role": "system", "content": "You are a Senior Python Developer. Use existing project patterns."},
-            {"role": "user", "content": f"""
-            GOAL: {state.goal}
-
-            PRD:
-            {prd}
-
-            ARCHITECTURE:
-            {architecture}
-
-            🧠 MEMORY (PAST LESSONS):
-            {persistent_memory}
-
-            📚 CONTEXT (RAG - SIMILAR CODE):
-            {rag_context}
-
-            CRITICAL RULES:
-            1. Return ONLY the python code inside a single ```python block.
-            2. NO eval(), exec() or dangerous functions.
-            3. Follow the patterns found in 'CONTEXT'.
-            4. If the goal is unsafe, return a safe alternative or refuse.
-            """}
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt}
         ]
 
-        # 5. LLM Çağrısı
-        response = await self.router.route(state, prompt)
-
-        # 6. GÜVENLİK KONTROLÜ (Hard Gate & Blocked State)
+        # 3. Kod Üretimi (Tek seferlik, döngü yok çünkü sandbox yok)
         try:
-            clean_code = OutputSanitizer.clean_code(response.content)
+            response = await self.router.route(state, prompt)
+            content = response.content
 
-            # Başarılıysa kaydet
-            state.add_artifact("generated_code", clean_code)
-            state.save_to_disk("generated_app.py", clean_code)
-            logger.info(f"✅ Code generated & sanitized ({len(clean_code)} chars).")
+            # Kod Bloklarını Ayıkla
+            code_match = re.search(r"```python(.*?)```", content, re.DOTALL)
+            if not code_match:
+                # Fallback: Belki markdown yok, direkt kod var
+                if "def " in content or "import " in content:
+                    code = content
+                else:
+                    raise ValueError("No python code block found.")
+            else:
+                code = code_match.group(1).strip()
 
-        except ValueError as e:
-            # --- BLOCKED STATE LOGIC (v2.3) ---
-            error_msg = str(e)
-            logger.error(f"🛑 SECURITY REFUSAL: {error_msg}")
+            # Dosyaya Yaz (Hazırlık aşaması)
+            file_path = "/app/script.py"
+            with open(file_path, "w", encoding="utf-8") as f:
+                f.write(code)
 
-            # TesterAgent'ın görmesi için 'blocked: True' işaretliyoruz
-            state.add_artifact("test_results", {
-                "success": False,
-                "blocked": True,  # <-- KRİTİK BAYRAK
-                "error": "SecurityViolation",
-                "output": f"🛑 PIPELINE BLOCKED: {error_msg}",
-                "summary": "Security Policy Enforcement",
-                "error_type": "SecurityRisk"
-            })
+            self.logger.info("💾 Code drafted and saved to /app/script.py")
 
-            # Kodu mühürle
-            state.add_artifact("generated_code", "# BLOCKED BY SECURITY POLICY")
+            # State'e Ekle
+            state.add_artifact("generated_code", {"script.py": code})
 
-            # Ders Çıkar (Refleks)
-            self.archivist.learn_lesson("SecurityRisk",
-                                        f"Forbidden pattern detected: {error_msg}. Use safe alternatives.")
+            # NOT: Sandbox çalıştırmıyoruz! Topu Auditor'a atıyoruz.
+
+        except Exception as e:
+            self.logger.error(f"DevAgent Generation Failed: {e}")
+            # Hata durumunda kod boş kalır, Auditor bunu yakalayıp reddeder.
 
         return state

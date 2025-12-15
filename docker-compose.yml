@@ -23,6 +23,8 @@ services:
     volumes:
       - .:/app
       - ./runs:/app/runs
+      # 👇 KRİTİK EKLEME: Sandbox için Damar Yolu 👇
+      - /var/run/docker.sock:/var/run/docker.sock
     environment:
       - OLLAMA_BASE_URL=http://host.docker.internal:11434/api
       - OPENAI_API_KEY=${OPENAI_API_KEY}
@@ -36,7 +38,7 @@ services:
     networks:
       - hive_net
     depends_on:
-      - chroma_db  # Sadece başlama sırasını belirtir, sağlık kontrolünü beklemez
+      - chroma_db  # Sadece başlama sırasını belirtir
 
 networks:
   hive_net:

@@ -11,6 +11,46 @@
         {
             "type": "SecurityRisk",
             "solution": "Fix strategy for Security Policy Enforcement"
+        },
+        {
+            "type": "GeneralError",
+            "solution": "Fix strategy for Unknown"
+        },
+        {
+            "type": "RuntimeError",
+            "solution": "Code failed with: "
+        },
+        {
+            "type": "RuntimeError",
+            "solution": "Execution failed: python: can't open file '/app/script.py': [Errno 2] No such file or directory\n"
+        },
+        {
+            "type": "GeneralError",
+            "solution": "Fix strategy for QA Rejected - Runtime Error"
+        },
+        {
+            "type": "RuntimeError",
+            "solution": "Execution failed: Traceback (most recent call last):\n  File \"/app/script.py\", line 56, in <module>\n    token.transfer_from(token.owner, \"User1\", 500)\n  File \"/app/script.py\", line 40, in transfer_from\n    raise ValueEr"
+        },
+        {
+            "type": "RuntimeError",
+            "solution": "Execution failed: Traceback (most recent call last):\n  File \"/app/script.py\", line 59, in <module>\n    my_token.transfer_from(\"user1\", \"user4\", 25)\n  File \"/app/script.py\", line 45, in transfer_from\n    raise ValueErro"
+        },
+        {
+            "type": "RuntimeError",
+            "solution": "Execution failed: Traceback (most recent call last):\n  File \"/app/script.py\", line 59, in <module>\n    token.transfer(account1, account2, 2000)\n  File \"/app/script.py\", line 26, in transfer\n    raise ValueError(\"Accoun"
+        },
+        {
+            "type": "RuntimeError",
+            "solution": "Execution failed: Traceback (most recent call last):\n  File \"/app/script.py\", line 87, in <module>\n    if token.transfer_from('creator', 'spender', 150):\n  File \"/app/script.py\", line 59, in transfer_from\n    self.bala"
+        },
+        {
+            "type": "RuntimeError",
+            "solution": "Execution failed: Traceback (most recent call last):\n  File \"/app/script.py\", line 1, in <module>\n    import requests\nModuleNotFoundError: No module named 'requests'\n"
+        },
+        {
+            "type": "RuntimeError",
+            "solution": "Execution failed: Traceback (most recent call last):\n  File \"/app/script.py\", line 51, in <module>\n    token = ERC20Token(\"MyToken\", \"MTK\", 10000)\n  File \"/app/script.py\", line 10, in __init__\n    self._mint(msg.sender"
         }
     ]
 }
